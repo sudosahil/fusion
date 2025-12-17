@@ -22,6 +22,10 @@ urlpatterns = [
     path('api/projects/', include('projects.urls')),
     path('api/edms/', include('edms.urls')),
     path('api/communications/', include('communications.urls')),
+    path('api/finance/', include('finance.urls')),
+    path('api/risks/', include('risks.urls')),
+    path('api/approvals/', include('approvals.urls')),
+    path('api/contracts/', include('contracts.urls')),
 ]
 
 from django.conf import settings

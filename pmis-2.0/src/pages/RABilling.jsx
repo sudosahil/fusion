@@ -1,117 +1,89 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+
+
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import {
     IndianRupee,
     Plus,
-    Filter,
     Search,
     Download,
     FileText,
     Calculator,
-    MoreVertical,
-    Eye,
     Printer,
-    CheckCircle2
+    CheckCircle2,
+    Check,
+    Gavel,
+    XCircle
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { useMockData } from '@/hooks/useMockData';
 import { GenerateBillModal } from '@/components/billing/GenerateBillModal';
-import { RABillTemplate } from '@/components/billing/RABillTemplate';
-import { useRef } from 'react';
 import { toast } from 'sonner';
+import client from '@/api/client';
+import { useAuth } from '@/contexts/AuthContext';
 
 const RABilling = () => {
-    const { raBills, addRABill, projects, contractors } = useMockData();
+    const { user } = useAuth();
+    const [bills, setBills] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
 
-    // For printing from the list
-    const [selectedBillForPrint, setSelectedBillForPrint] = useState(null);
+    const fetchBills = async () => {
+        try {
+            const res = await client.get('/finance/bills/');
+            setBills(res.data.results || res.data);
+        } catch (error) {
+            console.error(error);
+            toast.error("Failed to load bills");
+        } finally {
+            setLoading(false);
+        }
+    };
 
-    // Trigger print when a bill is selected
-    const triggerPrint = (bill) => {
-        setSelectedBillForPrint(bill);
-        // Wait for state to render the template then print
-        setTimeout(() => {
-            window.print();
-            // Clear selection after a delay to allow print dialogue to capture content
-            setTimeout(() => setSelectedBillForPrint(null), 2000);
-        }, 500);
+    useEffect(() => {
+        fetchBills();
+    }, []);
+
+    const handleAction = async (id, action) => {
+        try {
+            await client.post(`/finance/bills/${id}/${action}/`);
+            toast.success(`Bill ${action}ed successfully`);
+            fetchBills();
+        } catch (error) {
+            console.error(error);
+            toast.error(`Failed to ${action} bill`);
+        }
     };
 
     const handleGenerateBill = async (data) => {
         try {
-            await addRABill(data);
+            await client.post('/finance/bills/', { ...data, bill_type: 'RA' });
             toast.success("RA Bill Generated Successfully");
-            // Modal closes itself or changes state
+            setIsGenerateModalOpen(false);
+            fetchBills();
         } catch (error) {
             toast.error("Failed to generate bill");
         }
     };
 
-    const handleExportSummary = () => {
-        if (!raBills.length) {
-            toast.error("No bills to export");
-            return;
-        }
-
-        const headers = [
-            "Bill No", "Date", "Project", "Contractor", "Gross Amount", "GST Amount",
-            "Total Amount", "TDS", "Labour Cess", "Retention", "Net Payable", "Status"
-        ];
-
-        const rows = raBills.map(bill => [
-            bill.billNo,
-            bill.submissionDate,
-            bill.projectName,
-            bill.contractorName,
-            bill.grossAmount,
-            bill.gstAmount,
-            bill.totalAmount,
-            bill.tdsAmount,
-            bill.labourCessAmount,
-            bill.retentionAmount,
-            bill.netPayable,
-            bill.status
-        ]);
-
-        const csvContent = [
-            headers.join(','),
-            ...rows.map(r => r.join(','))
-        ].join('\n');
-
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement("a");
-        const url = URL.createObjectURL(blob);
-        link.setAttribute("href", url);
-        link.setAttribute("download", `RA_Bills_Summary_${new Date().toISOString().split('T')[0]}.csv`);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
-
-    const filteredBills = raBills.filter(bill =>
-        bill.billNo?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        bill.projectName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        bill.contractorName?.toLowerCase().includes(searchQuery.toLowerCase())
+    const filteredBills = bills.filter(bill =>
+        bill.bill_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        bill.project_name?.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    const totalBilled = raBills.reduce((acc, curr) => acc + (parseFloat(curr.netPayable) || 0), 0);
+    const canVerify = (bill) => (user?.role === 'PMNC_Team' || user?.role === 'Assistant_Engineer') && bill.status === 'SUBMITTED';
+    const canApprove = (bill) => (user?.role === 'SPV_Official') && bill.status === 'VERIFIED';
 
     return (
         <div className="p-6 space-y-6 print:hidden">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-heading font-bold text-slate-900">RA Billing Register</h1>
-                    <p className="text-slate-500 mt-1">Manage Contractor Running Account Bills and Certifications</p>
+                    <p className="text-slate-500 mt-1">Manage Contractor Running Account Bills</p>
                 </div>
                 <div className="flex gap-2">
-                    <Button variant="outline" onClick={handleExportSummary} className="gap-2">
-                        <Download size={18} /> Export Summary
-                    </Button>
                     <Button
                         onClick={() => setIsGenerateModalOpen(true)}
                         className="flex items-center gap-2 bg-primary-950 text-white hover:bg-primary-900 shadow-lg"
@@ -120,48 +92,6 @@ const RABilling = () => {
                     </Button>
                 </div>
             </div>
-
-            {/* Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {[
-                    { label: 'Total Bills Generated', value: raBills.length, icon: FileText, color: 'text-blue-600', bg: 'bg-blue-50' },
-                    { label: 'Total Net Payable', value: new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(totalBilled), icon: IndianRupee, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-                    { label: 'Pending Approvals', value: '0', icon: CheckCircle2, color: 'text-amber-600', bg: 'bg-amber-50' },
-                ].map((stat, index) => (
-                    <motion.div
-                        key={index}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: index * 0.1 }}
-                    >
-                        <Card className="p-6 flex items-center gap-4 hover:shadow-lg transition-shadow duration-300">
-                            <div className={`p-4 rounded-xl ${stat.bg}`}>
-                                <stat.icon className={stat.color} size={24} />
-                            </div>
-                            <div>
-                                <p className="text-sm font-medium text-slate-500">{stat.label}</p>
-                                <h3 className="text-2xl font-bold text-slate-900">{stat.value}</h3>
-                            </div>
-                        </Card>
-                    </motion.div>
-                ))}
-            </div>
-
-            {/* Toolbar */}
-            <Card className="p-4">
-                <div className="flex flex-col md:flex-row gap-4">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                        <input
-                            type="text"
-                            placeholder="Search by Bill No, Project, or Contractor..."
-                            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                        />
-                    </div>
-                </div>
-            </Card>
 
             {/* List */}
             {filteredBills.length > 0 ? (
@@ -173,47 +103,66 @@ const RABilling = () => {
                                     <th className="px-6 py-4 font-semibold text-slate-700">Bill No</th>
                                     <th className="px-6 py-4 font-semibold text-slate-700">Date</th>
                                     <th className="px-6 py-4 font-semibold text-slate-700">Project</th>
-                                    <th className="px-6 py-4 font-semibold text-slate-700">Contractor</th>
-                                    <th className="px-6 py-4 font-semibold text-slate-700 text-right">Gross Amount</th>
                                     <th className="px-6 py-4 font-semibold text-slate-700 text-right">Net Payable</th>
                                     <th className="px-6 py-4 font-semibold text-slate-700">Status</th>
                                     <th className="px-6 py-4 font-semibold text-slate-700 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {filteredBills.map((bill, index) => (
+                                {filteredBills.map((bill) => (
                                     <motion.tr
                                         key={bill.id}
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
-                                        transition={{ delay: index * 0.05 }}
                                         className="hover:bg-slate-50/50 transition-colors"
                                     >
-                                        <td className="px-6 py-4 font-mono font-medium text-slate-600">{bill.billNo}</td>
-                                        <td className="px-6 py-4 text-slate-600">{bill.submissionDate}</td>
-                                        <td className="px-6 py-4 font-medium text-slate-900">{bill.projectName}</td>
-                                        <td className="px-6 py-4 text-slate-600">{bill.contractorName}</td>
-                                        <td className="px-6 py-4 text-right text-slate-600">
-                                            {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(bill.grossAmount)}
-                                        </td>
+                                        <td className="px-6 py-4 font-mono font-medium text-slate-600">{bill.bill_number}</td>
+                                        <td className="px-6 py-4 text-slate-600">{new Date(bill.bill_date).toLocaleDateString()}</td>
+                                        <td className="px-6 py-4 font-medium text-slate-900">{bill.project_name || 'N/A'}</td>
                                         <td className="px-6 py-4 text-right font-bold text-emerald-600">
-                                            {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(bill.netPayable)}
+                                            {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(bill.net_payable_amount)}
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700">
+                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${bill.status === 'APPROVED' ? 'bg-green-100 text-green-700' :
+                                                    bill.status === 'VERIFIED' ? 'bg-blue-100 text-blue-700' :
+                                                        bill.status === 'SUBMITTED' ? 'bg-yellow-100 text-yellow-800' :
+                                                            bill.status === 'REJECTED' ? 'bg-red-100 text-red-700' :
+                                                                'bg-gray-100 text-gray-700'
+                                                }`}>
                                                 {bill.status}
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => triggerPrint(bill)}
-                                                className="text-slate-400 hover:text-primary-600"
-                                                title="Print Bill"
-                                            >
-                                                <Printer size={18} />
-                                            </Button>
+                                        <td className="px-6 py-4 text-right flex justify-end gap-2">
+                                            {/* Contractor Actions: Delete if Submitted/Draft (Matrix Rule: Edit/Delete) */}
+                                            {user?.role === 'EPC_Contractor' && (bill.status === 'SUBMITTED' || bill.status === 'DRAFT') && (
+                                                <Button size="sm" onClick={() => handleAction(bill.id, 'delete')} className="bg-red-50 text-red-600 hover:bg-red-100" title="Delete Bill">
+                                                    <XCircle size={16} />
+                                                </Button>
+                                            )}
+
+                                            {/* AE Actions: Verify if Submitted */}
+                                            {canVerify(bill) && (
+                                                <Button size="sm" onClick={() => handleAction(bill.id, 'verify')} className="bg-blue-600 hover:bg-blue-700 text-white" title="Verify Bill">
+                                                    <CheckCircle2 size={16} className="mr-1" /> Verify
+                                                </Button>
+                                            )}
+
+                                            {/* Admin View: Pending Verification (if Submitted) */}
+                                            {user?.role === 'SPV_Official' && bill.status === 'SUBMITTED' && (
+                                                <span className="text-xs text-orange-600 font-medium italic">Pending Verification</span>
+                                            )}
+
+                                            {/* Admin Actions: Approve/Reject if Verified */}
+                                            {canApprove(bill) && (
+                                                <div className="flex gap-1">
+                                                    <Button size="sm" onClick={() => handleAction(bill.id, 'approve')} className="bg-green-600 hover:bg-green-700 text-white" title="Approve Bill">
+                                                        <Gavel size={16} className="mr-1" /> Approve
+                                                    </Button>
+                                                    <Button size="sm" onClick={() => handleAction(bill.id, 'reject')} className="bg-red-600 hover:bg-red-700 text-white" title="Reject Bill">
+                                                        <XCircle size={16} />
+                                                    </Button>
+                                                </div>
+                                            )}
                                         </td>
                                     </motion.tr>
                                 ))}
@@ -235,20 +184,7 @@ const RABilling = () => {
                 isOpen={isGenerateModalOpen}
                 onClose={() => setIsGenerateModalOpen(false)}
                 onSave={handleGenerateBill}
-                projects={projects}
-                contractors={contractors}
             />
-
-            {/* Hidden Template for Printing List Items */}
-            {selectedBillForPrint && (
-                <div className="hidden">
-                    <RABillTemplate
-                        bill={selectedBillForPrint}
-                        project={projects.find(p => p.id === selectedBillForPrint?.projectId)}
-                        contractor={contractors.find(c => c.id === selectedBillForPrint?.contractorId)}
-                    />
-                </div>
-            )}
         </div>
     );
 };

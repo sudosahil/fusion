@@ -34,6 +34,10 @@ INSTALLED_APPS = [
     'projects',
     'edms',
     'communications',
+    'finance',
+    'risks',
+    'approvals',
+    'contracts',
 ]
 
 MIDDLEWARE = [

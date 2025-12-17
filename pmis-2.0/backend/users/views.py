@@ -18,7 +18,7 @@ User = get_user_model()
 class IsAdminUser(permissions.BasePermission):
     """Permission for SPV and NICDC HQ users."""
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role in ['SPV_Official', 'NICDC_HQ']
+        return request.user.is_authenticated and request.user.role in ['SPV_Official', 'NICDC_HQ', 'PMNC_Team']
 
 
 class UserProfileView(APIView):

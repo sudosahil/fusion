@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const client = axios.create({
-    baseURL: 'http://localhost:8000/api',
+    baseURL: 'http://localhost:8001/api',
     headers: {
         'Content-Type': 'application/json',
     },
@@ -36,7 +36,7 @@ client.interceptors.response.use(
                 try {
                     // Start refreshing
                     // We use axios directly or a separate instance to avoid infinite loops if this fails
-                    const response = await axios.post('http://localhost:8000/api/auth/refresh/', {
+                    const response = await axios.post('http://localhost:8001/api/auth/refresh/', {
                         refresh: refreshToken
                     });
 

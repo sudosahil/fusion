@@ -52,10 +52,28 @@ const Projects = () => {
   // Check if user can create projects
   const canCreateProject = user?.role === 'SPV_Official' || user?.role === 'PMNC_Team';
 
-  // Filter projects
+  // Handle Project Approval (Admin Only)
+  const handleApproveProject = async (e, projectId) => {
+    e.stopPropagation(); // Prevent card click
+    try {
+      await projectService.approveProject(projectId); // Assuming service method exists, else client.post
+      toast.success('Project Approved! Moved to Planning Phase.');
+      fetchProjects();
+    } catch (error) {
+      console.error(error);
+      toast.error('Failed to approve project');
+    }
+  };
+
+  // Filter projects (Strict Role Matrix)
   const filteredProjects = useMemo(() => {
     return projects.filter((project) => {
-      // Safe checks for potentially missing fields in new data
+      // 1. Role-Based Visibility
+      if (user?.role === 'EPC_Contractor' && (project.status === 'Submitted' || project.status === 'Proposed')) {
+        return false; // NEVER see Proposed
+      }
+
+      // Safe checks
       const name = project.name || '';
       const desc = project.description || '';
       const cat = project.category || '';
@@ -66,10 +84,12 @@ const Projects = () => {
         desc.toLowerCase().includes(searchQuery.toLowerCase()) ||
         cat.toLowerCase().includes(searchQuery.toLowerCase()) ||
         mgr.toLowerCase().includes(searchQuery.toLowerCase());
+
       const matchesStatus = statusFilter === 'all' || project.status === statusFilter;
+
       return matchesSearch && matchesStatus;
     });
-  }, [projects, searchQuery, statusFilter]);
+  }, [projects, searchQuery, statusFilter, user]);
 
   const handleCreateProject = async (projectData) => {
     try {
@@ -122,6 +142,10 @@ const Projects = () => {
           </div>
         )}
       </div>
+
+      {/* Summary Stats Logic to reflect ROLE filtering */}
+      {/* (Implicitly handled if we filter 'projects' state, but we filter in 'filteredProjects' memo. 
+          Let's move strict role filtering to the 'filteredProjects' logic or use a pre-filtered list.) */}
 
       {/* Summary Stats */}
       {projects.length > 0 && (
@@ -294,11 +318,28 @@ const Projects = () => {
                       <CardTitle className="text-lg mb-2">{project.name}</CardTitle>
                       <p className="text-sm text-gray-600 line-clamp-2">{project.description}</p>
                     </div>
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-medium ${getStatusBadgeColor(project.status)}`}
-                    >
-                      {project.status}
-                    </span>
+                    <div className="flex flex-col gap-2 items-end">
+                      <span
+                        className={`px-2 py-1 rounded text-xs font-medium ${project.status === 'Submitted' || project.status === 'Proposed'
+                            ? 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                            : getStatusBadgeColor(project.status)
+                          }`}
+                      >
+                        {project.status === 'Submitted' || project.status === 'Proposed' ? 'Submitted for Approval' : project.status}
+                      </span>
+
+                      {/* Admin Approval Button */}
+                      {(user?.role === 'SPV_Official' || user?.is_superuser) && (project.status === 'Submitted' || project.status === 'Proposed') && (
+                        <motion.button
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={(e) => handleApproveProject(e, project.id)}
+                          className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1.5 rounded-md shadow-sm font-medium flex items-center gap-1"
+                        >
+                          <span className="w-2 h-2 bg-white rounded-full animate-pulse" /> Approve
+                        </motion.button>
+                      )}
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent>
@@ -384,7 +425,7 @@ const Projects = () => {
       <CreateProjectModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onSave={handleCreateProject}
+        onProjectCreated={fetchProjects}
       />
 
       <ProjectDetailModal

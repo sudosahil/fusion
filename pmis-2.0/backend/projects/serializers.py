@@ -1,24 +1,33 @@
 from rest_framework import serializers
-from .models import Project
+from .models import Project, Package, Variation
+from users.serializers import UserSerializer # Assuming exists, else simple serializer
+
+class VariationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Variation
+        fields = '__all__'
+        read_only_fields = ('created_at', 'updated_at', 'status', 'requested_by')
+
+class PackageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Package
+        fields = '__all__'
+        read_only_fields = ('created_at', 'updated_at')
 
 class ProjectSerializer(serializers.ModelSerializer):
-    location = serializers.SerializerMethodField()
+    packages = PackageSerializer(many=True, read_only=True)
     
     class Meta:
         model = Project
-        fields = [
-            'id', 'name', 'description', 'status', 
-            'start_date', 'end_date', 'progress', 
-            'budget', 'spent', 'location', 
-            'manager', 'stakeholders', 'category', 
-            'land_acquisition_status'
-        ]
+        fields = '__all__'
+        read_only_fields = ('code', 'created_at', 'updated_at', 'budget', 'spent', 'progress')
 
-    def get_location(self, obj):
-        if obj.lat is not None and obj.lng is not None:
-            return {
-                "lat": obj.lat,
-                "lng": obj.lng,
-                "address": obj.address
-            }
-        return None
+class ProjectCreateSerializer(serializers.ModelSerializer):
+    """
+    Serializer specifically for project creation.
+    Allows setting the EPC Contractor.
+    """
+    class Meta:
+        model = Project
+        fields = ('id', 'code', 'status', 'name', 'description', 'start_date', 'end_date', 'epc_contractor', 'budget', 'address', 'category')
+        read_only_fields = ('id', 'code', 'status')

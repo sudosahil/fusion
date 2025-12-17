@@ -24,6 +24,11 @@ const projectService = {
     deleteProject: async (id) => {
         const response = await client.delete(`/projects/${id}/`);
         return response.data;
+    },
+
+    approveProject: async (id) => {
+        const response = await client.post(`/projects/${id}/approve/`);
+        return response.data;
     }
 };
 

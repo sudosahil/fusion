@@ -10,6 +10,7 @@ class User(AbstractUser):
         CONSULTANT_DESIGN = 'Consultant_Design', 'Design Consultant'
         GOVT_DEPARTMENT = 'Govt_Department', 'Government Department'
         NICDC_HQ = 'NICDC_HQ', 'NICDC HQ'
+        ASSISTANT_ENGINEER = 'Assistant_Engineer', 'Assistant Engineer'
     
     class AccountStatus(models.TextChoices):
         ACTIVE = 'ACTIVE', 'Active'
